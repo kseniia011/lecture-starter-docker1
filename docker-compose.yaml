@@ -1,11 +1,61 @@
-version: "3.9"
-
 services:
-  api:
-    # Add configuration here
-
-  web:
-    # Add configuration here
-
+  # База даних PostgreSQL
   database:
-    # Add configuration here
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      # Іменований том зберігає дані після перезапуску контейнерів
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - backend-net
+
+  # Бекенд (Node.js + Fastify)
+  api:
+    build:
+      context: backend
+      dockerfile: deployment/Dockerfile
+    restart: unless-stopped
+    environment:
+      HTTP_PORT: 4001
+      POSTGRES_HOST: database
+      POSTGRES_PORT: 5432
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DATABASE: ${POSTGRES_DB}
+    ports:
+      - "4001:4001"
+    depends_on:
+      database:
+        condition: service_healthy
+    networks:
+      - backend-net
+      - frontend-net
+
+  # Фронтенд (React, який роздає Nginx)
+  web:
+    build:
+      context: frontend
+      dockerfile: deployment/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    depends_on:
+      - api
+    networks:
+      - frontend-net
+
+volumes:
+  db-data:
+
+networks:
+  backend-net:
+  frontend-net:
